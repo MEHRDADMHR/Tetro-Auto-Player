@@ -62,8 +62,8 @@ class MainActivity : Activity() {
         val enabled = TetroAccessibilityService.isConnected
         val running = TetroAccessibilityService.automationEnabled
         status.text = "Tetro Auto Player\n\nAccessibility: " +
-            if (enabled) "Connected" else "Not enabled" +
-            "\nAutomation: " + if (running) "ON" else "OFF" +
+            (if (enabled) "Connected" else "Not enabled") +
+            "\nAutomation: " + (if (running) "ON" else "OFF") +
             "\n\nPuzzle recognition and move planning are not included in this build yet."
     }
 }
