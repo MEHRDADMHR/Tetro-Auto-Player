@@ -71,6 +71,17 @@ class MainActivity : Activity() {
                 startActivityForResult(request, REQUEST_CAPTURE)
             }
         }
+        val analyze = Button(this).apply {
+            text = "Analyze Board"
+            setOnClickListener {
+                val file = File(filesDir, ScreenCaptureService.CAPTURE_FILE)
+                val bitmap = if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+                status.text = if (bitmap != null) TetroBoardAnalyzer.analyze(bitmap)
+                    else "هنوز تصویری ذخیره نشده است. ابتدا ضبط صفحه را اجرا کن."
+                bitmap?.recycle()
+            }
+        }
+
         val stopCapture = Button(this).apply {
             text = "Stop Screen Capture"
             setOnClickListener {
@@ -86,6 +97,7 @@ class MainActivity : Activity() {
         layout.addView(start)
         layout.addView(stop)
         layout.addView(capture)
+        layout.addView(analyze)
         layout.addView(stopCapture)
         layout.addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, 0)
         (preview.layoutParams as LinearLayout.LayoutParams).weight = 1f
