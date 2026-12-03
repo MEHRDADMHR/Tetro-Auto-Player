@@ -1,24 +1,22 @@
 package com.mehrdad.tetroautoplayer
 
 import android.graphics.Bitmap
+import android.graphics.Color
 
+/**
+ * Reads the 9x9 board and discovers each preview piece from its occupied cells.
+ * Piece recognition is shape-agnostic: it does not use a catalogue of named pieces.
+ */
 object TetroBoardAnalyzer {
     private data class PointN(val x: Float, val y: Float)
 
-    private val pieceCenters = listOf(
-        listOf(
-            PointN(0.1823f, 0.8450f), PointN(0.2330f, 0.8450f),
-            PointN(0.2836f, 0.8450f), PointN(0.2836f, 0.8680f)
-        ),
-        listOf(
-            PointN(0.4747f, 0.8450f), PointN(0.5253f, 0.8450f),
-            PointN(0.4747f, 0.8680f)
-        ),
-        listOf(
-            PointN(0.7149f, 0.8570f), PointN(0.7656f, 0.8570f),
-            PointN(0.8162f, 0.8570f)
-        )
-    )
+    // Calibrated against the current Tetro Tiles screen layout.
+    private val pieceSlotCenters = listOf(0.2330f, 0.5253f, 0.7656f)
+    private const val PIECE_GRID_COLS = 5
+    private const val PIECE_GRID_ROWS = 5
+    private const val PIECE_CELL_WIDTH = 0.0506f
+    private const val PIECE_CELL_HEIGHT = 0.0230f
+    private const val PIECE_GRID_CENTER_Y = 0.8565f
 
     fun analyze(bitmap: Bitmap): String {
         val w = bitmap.width
@@ -30,34 +28,109 @@ object TetroBoardAnalyzer {
             for (col in 0 until 9) {
                 val x = (w * (0.0955f + col * 0.1006f)).toInt().coerceIn(0, w - 1)
                 val y = (h * (0.2923f + row * 0.04557f)).toInt().coerceIn(0, h - 1)
-                board[row][col] = classify(bitmap.getPixel(x, y))
+                board[row][col] = classifyBoardCell(bitmap.getPixel(x, y))
             }
         }
 
         val report = StringBuilder()
         report.append("تشخیص جدول ۹×۹\n")
-        report.append("B = خانه آبی، O = خانه نارنجی، . = خالی\n\n")
+        report.append("B = آبی، O = نارنجی، . = خالی\n\n")
         board.forEach { report.append(it.concatToString()).append('\n') }
-        report.append("\nقطعات پایین صفحه:\n")
-        pieceCenters.forEachIndexed { index, centers ->
-            val cells = centers.mapNotNull { p ->
-                val x = (w * p.x).toInt().coerceIn(0, w - 1)
-                val y = (h * p.y).toInt().coerceIn(0, h - 1)
-                val color = classify(bitmap.getPixel(x, y))
-                if (color == '.') null else color
+
+        report.append("\nتشخیص عمومی قطعات (بدون محدودیت به شکل‌های از پیش تعریف‌شده):\n")
+        pieceSlotCenters.forEachIndexed { index, centerX ->
+            val detected = detectPiece(bitmap, centerX)
+            report.append("قطعه ${index + 1}: ")
+            if (detected.isEmpty()) {
+                report.append("تشخیص نشد یا جایگاه خالی است\n")
+            } else {
+                report.append("${detected.size} خانه\n")
+                detected.forEach { report.append(it).append('\n') }
             }
-            report.append("قطعه ${index + 1}: ${cells.size} خانه ")
-            report.append(if (cells.isEmpty()) "(تشخیص نشد)" else cells.joinToString(""))
-            report.append('\n')
         }
-        report.append("\nاین نسخه فقط وضعیت تصویر را تشخیص می‌دهد؛ هنوز حرکت خودکار انجام نمی‌دهد.")
+        report.append("\nشکل هر قطعه از خانه‌های اشغال‌شده استخراج می‌شود؛ رنگ قطعه برای تشخیص شکل لازم نیست.")
+        report.append("\nاین مرحله فقط تحلیل تصویر است؛ هنوز حرکت خودکار انجام نمی‌دهد.")
         return report.toString()
     }
 
-    private fun classify(color: Int): Char {
-        val r = android.graphics.Color.red(color)
-        val g = android.graphics.Color.green(color)
-        val b = android.graphics.Color.blue(color)
+    private fun detectPiece(bitmap: Bitmap, slotCenterX: Float): List<String> {
+        val occupied = Array(PIECE_GRID_ROWS) { BooleanArray(PIECE_GRID_COLS) }
+        val colors = Array(PIECE_GRID_ROWS) { CharArray(PIECE_GRID_COLS) { '.' } }
+
+        for (row in 0 until PIECE_GRID_ROWS) {
+            for (col in 0 until PIECE_GRID_COLS) {
+                val nx = slotCenterX + (col - 2) * PIECE_CELL_WIDTH
+                val ny = PIECE_GRID_CENTER_Y + (row - 2) * PIECE_CELL_HEIGHT
+                val cx = (bitmap.width * nx).toInt()
+                val cy = (bitmap.height * ny).toInt()
+                if (isColoredBlock(bitmap, cx, cy)) {
+                    occupied[row][col] = true
+                    colors[row][col] = classifyPieceColor(bitmap.getPixel(
+                        cx.coerceIn(0, bitmap.width - 1),
+                        cy.coerceIn(0, bitmap.height - 1)
+                    ))
+                }
+            }
+        }
+
+        val cells = mutableListOf<Pair<Int, Int>>()
+        for (r in 0 until PIECE_GRID_ROWS) {
+            for (c in 0 until PIECE_GRID_COLS) {
+                if (occupied[r][c]) cells.add(r to c)
+            }
+        }
+        if (cells.isEmpty()) return emptyList()
+
+        val minRow = cells.minOf { it.first }
+        val maxRow = cells.maxOf { it.first }
+        val minCol = cells.minOf { it.second }
+        val maxCol = cells.maxOf { it.second }
+
+        val result = mutableListOf<String>()
+        for (r in minRow..maxRow) {
+            val line = buildString {
+                for (c in minCol..maxCol) append(if (occupied[r][c]) colors[r][c] else '.')
+            }
+            result.add(line)
+        }
+        return result
+    }
+
+    /**
+     * Samples a small 3x3 patch around a cell center. This tolerates slight
+     * alignment errors and recognizes any sufficiently saturated block color.
+     */
+    private fun isColoredBlock(bitmap: Bitmap, centerX: Int, centerY: Int): Boolean {
+        var coloredSamples = 0
+        val dx = (bitmap.width * PIECE_CELL_WIDTH * 0.14f).toInt().coerceAtLeast(1)
+        val dy = (bitmap.height * PIECE_CELL_HEIGHT * 0.14f).toInt().coerceAtLeast(1)
+        for (oy in -1..1) {
+            for (ox in -1..1) {
+                val x = (centerX + ox * dx).coerceIn(0, bitmap.width - 1)
+                val y = (centerY + oy * dy).coerceIn(0, bitmap.height - 1)
+                val hsv = FloatArray(3)
+                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+                if (hsv[1] >= 0.22f && hsv[2] >= 0.28f) coloredSamples++
+            }
+        }
+        return coloredSamples >= 3
+    }
+
+    private fun classifyPieceColor(color: Int): Char {
+        val hsv = FloatArray(3)
+        Color.colorToHSV(color, hsv)
+        val hue = hsv[0]
+        return when {
+            hue >= 185f && hue <= 255f -> 'B'
+            hue <= 45f || hue >= 345f -> 'O'
+            else -> 'X'
+        }
+    }
+
+    private fun classifyBoardCell(color: Int): Char {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
         val max = maxOf(r, g, b)
         val min = minOf(r, g, b)
         if (max < 135 || max - min < 65 || g < 85) return '.'
