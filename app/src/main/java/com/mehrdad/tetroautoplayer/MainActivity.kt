@@ -104,6 +104,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        ScreenCaptureService.appVisible = true
         val filter = IntentFilter(ScreenCaptureService.ACTION_FRAME_SAVED)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(captureReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -114,6 +115,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        ScreenCaptureService.appVisible = false
         try { unregisterReceiver(captureReceiver) } catch (_: IllegalArgumentException) { }
         super.onStop()
     }
