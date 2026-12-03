@@ -1,6 +1,7 @@
 package com.mehrdad.tetroautoplayer
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -82,6 +83,42 @@ class MainActivity : Activity() {
             }
         }
 
+
+        val executeMove = Button(this).apply {
+            text = "Execute First Suggested Move"
+            setOnClickListener {
+                if (!TetroAccessibilityService.isConnected) {
+                    status.text = "ابتدا Accessibility را فعال کن."
+                } else if (!TetroAccessibilityService.automationEnabled) {
+                    status.text = "ابتدا دکمه Start را بزن تا اجرای یک حرکت مجاز شود."
+                } else {
+                    val file = File(filesDir, ScreenCaptureService.CAPTURE_FILE)
+                    val bitmap = if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
+                    val move = bitmap?.let { TetroBoardAnalyzer.firstMove(it) }
+                    bitmap?.recycle()
+                    if (move == null) {
+                        status.text = "حرکت معتبری از آخرین تصویر پیدا نشد. از صفحه بازی تصویر تازه بگیر و دوباره Analyze کن."
+                    } else {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("تأیید اجرای یک حرکت")
+                            .setMessage("قطعه ${move.pieceIndex + 1} به ردیف ${move.row + 1} و ستون ${move.col + 1} کشیده می‌شود. پس از تأیید، به بازی برگرد؛ حرکت فقط وقتی بازی روی صفحه آمد اجرا می‌شود.")
+                            .setNegativeButton("لغو", null)
+                            .setPositiveButton("تأیید و رفتن به بازی") { _, _ ->
+                                val armed = TetroAccessibilityService.instance?.armNextMove(
+                                    move.fromX, move.fromY, move.toX, move.toY
+                                ) == true
+                                status.text = if (armed) {
+                                    "حرکت آماده شد. اکنون به بازی برگرد؛ فقط همین یک حرکت اجرا می‌شود. سپس دوباره صفحه را تحلیل کن."
+                                } else {
+                                    "آماده‌سازی حرکت انجام نشد؛ وضعیت Start و Accessibility را بررسی کن."
+                                }
+                            }
+                            .show()
+                    }
+                }
+            }
+        }
+
         val stopCapture = Button(this).apply {
             text = "Stop Screen Capture"
             setOnClickListener {
@@ -98,6 +135,7 @@ class MainActivity : Activity() {
         layout.addView(stop)
         layout.addView(capture)
         layout.addView(analyze)
+        layout.addView(executeMove)
         layout.addView(stopCapture)
         layout.addView(preview, ViewGroup.LayoutParams.MATCH_PARENT, 0)
         (preview.layoutParams as LinearLayout.LayoutParams).weight = 1f
@@ -165,7 +203,7 @@ class MainActivity : Activity() {
         status.text = "Tetro Auto Player\n\nAccessibility: " +
             (if (enabled) "Connected" else "Not enabled") +
             "\nAutomation: " + (if (running) "ON" else "OFF") +
-            "\n\nScreen capture can be started below. Puzzle recognition is not included yet."
+            "\n\nScreen capture can be started below. Board analysis is available; each move requires confirmation."
     }
 
     companion object {
