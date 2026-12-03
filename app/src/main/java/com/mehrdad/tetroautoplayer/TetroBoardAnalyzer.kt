@@ -38,18 +38,30 @@ object TetroBoardAnalyzer {
         board.forEach { report.append(it.concatToString()).append('\n') }
 
         report.append("\nتشخیص عمومی قطعات (بدون محدودیت به شکل‌های از پیش تعریف‌شده):\n")
+        val detectedPieces = mutableListOf<List<String>>()
         pieceSlotCenters.forEachIndexed { index, centerX ->
             val detected = detectPiece(bitmap, centerX)
+            detectedPieces.add(detected)
             report.append("قطعه ${index + 1}: ")
             if (detected.isEmpty()) {
                 report.append("تشخیص نشد یا جایگاه خالی است\n")
             } else {
-                report.append("${detected.size} خانه\n")
+                report.append("${detected.sumOf { row -> row.count { it != '.' } }} خانه\n")
                 detected.forEach { report.append(it).append('\n') }
             }
         }
-        report.append("\nشکل هر قطعه از خانه‌های اشغال‌شده استخراج می‌شود؛ رنگ قطعه برای تشخیص شکل لازم نیست.")
-        report.append("\nاین مرحله فقط تحلیل تصویر است؛ هنوز حرکت خودکار انجام نمی‌دهد.")
+
+        val solution = TetroSolver.solve(board.map { it.concatToString() }, detectedPieces)
+        report.append("\nپیشنهاد حل‌کننده (ردیف و ستون از ۱ تا ۹):\n")
+        if (solution == null) {
+            report.append("برای وضعیت تشخیص‌داده‌شده راه‌حل معتبری برای هر سه قطعه پیدا نشد. ابتدا دقت تشخیص تصویر را بررسی می‌کنیم.")
+        } else {
+            solution.moves.forEachIndexed { step, move ->
+                report.append("${step + 1}) قطعه ${move.pieceIndex + 1}: ردیف ${move.row + 1}، ستون ${move.col + 1}\n")
+            }
+            report.append("تعداد ردیف/ستون‌های پاک‌شده در این توالی: ${solution.linesCleared}\n")
+        }
+        report.append("\nاین مرحله فقط پیشنهاد حرکت می‌دهد؛ هیچ حرکتی روی بازی اجرا نمی‌شود.")
         return report.toString()
     }
 
