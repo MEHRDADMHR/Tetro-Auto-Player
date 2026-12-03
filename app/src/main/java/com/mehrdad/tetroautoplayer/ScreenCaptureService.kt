@@ -13,6 +13,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.File
@@ -24,6 +25,7 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private val saving = AtomicBoolean(false)
+    @Volatile private var lastSavedAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -70,7 +72,9 @@ class ScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
-                if (!saving.compareAndSet(false, true)) return@setOnImageAvailableListener
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastSavedAt < 1000L || !saving.compareAndSet(false, true)) return@setOnImageAvailableListener
+                lastSavedAt = now
                 val plane = image.planes[0]
                 val buffer = plane.buffer
                 val pixelStride = plane.pixelStride
