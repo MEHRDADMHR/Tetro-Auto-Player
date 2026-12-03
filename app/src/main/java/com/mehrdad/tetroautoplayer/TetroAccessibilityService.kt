@@ -19,15 +19,15 @@ class TetroAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun drag(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 350L) {
-        if (!automationEnabled) return
+    fun drag(fromX: Float, fromY: Float, toX: Float, toY: Float, durationMs: Long = 350L): Boolean {
+        if (!automationEnabled) return false
         val path = Path().apply {
             moveTo(fromX, fromY)
             lineTo(toX, toY)
         }
         val stroke = GestureDescription.StrokeDescription(path, 0, durationMs.coerceAtLeast(80))
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        dispatchGesture(gesture, null, null)
+        return dispatchGesture(gesture, null, null)
     }
 
     companion object {
