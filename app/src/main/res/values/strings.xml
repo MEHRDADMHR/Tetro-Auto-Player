@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Tetro Auto Player</string>
+    <string name="accessibility_description">Allows Tetro Auto Player to perform user-approved touch gestures.</string>
+</resources>
