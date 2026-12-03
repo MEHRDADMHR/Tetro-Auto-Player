@@ -18,6 +18,46 @@ object TetroBoardAnalyzer {
     private const val PIECE_CELL_HEIGHT = 0.0230f
     private const val PIECE_GRID_CENTER_Y = 0.8565f
 
+
+    data class SuggestedGesture(
+        val pieceIndex: Int,
+        val row: Int,
+        val col: Int,
+        val fromX: Float,
+        val fromY: Float,
+        val toX: Float,
+        val toY: Float
+    )
+
+    /** Re-detects the current screen and converts only the first solver move to screen coordinates. */
+    fun firstMove(bitmap: Bitmap): SuggestedGesture? {
+        val board = Array(9) { CharArray(9) { '.' } }
+        for (row in 0 until 9) {
+            for (col in 0 until 9) {
+                val x = (bitmap.width * (0.0955f + col * 0.1006f)).toInt().coerceIn(0, bitmap.width - 1)
+                val y = (bitmap.height * (0.2923f + row * 0.04557f)).toInt().coerceIn(0, bitmap.height - 1)
+                board[row][col] = classifyBoardCell(bitmap.getPixel(x, y))
+            }
+        }
+        val pieces = pieceSlotCenters.map { detectPiece(bitmap, it) }
+        val solution = TetroSolver.solve(board.map { it.concatToString() }, pieces) ?: return null
+        val move = solution.moves.firstOrNull() ?: return null
+        val piece = pieces.getOrNull(move.pieceIndex) ?: return null
+        if (piece.isEmpty()) return null
+        val pieceHeight = piece.size
+        val pieceWidth = piece.maxOf { it.length }
+        val targetCenterX = 0.0955f + (move.col + (pieceWidth - 1) / 2f) * 0.1006f
+        val targetCenterY = 0.2923f + (move.row + (pieceHeight - 1) / 2f) * 0.04557f
+        val sourceCenterX = pieceSlotCenters[move.pieceIndex]
+        return SuggestedGesture(
+            move.pieceIndex, move.row, move.col,
+            bitmap.width * sourceCenterX,
+            bitmap.height * PIECE_GRID_CENTER_Y,
+            bitmap.width * targetCenterX,
+            bitmap.height * targetCenterY
+        )
+    }
+
     fun analyze(bitmap: Bitmap): String {
         val w = bitmap.width
         val h = bitmap.height
