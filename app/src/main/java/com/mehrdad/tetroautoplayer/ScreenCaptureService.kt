@@ -72,6 +72,7 @@ class ScreenCaptureService : Service() {
         imageReader?.setOnImageAvailableListener({ reader ->
             val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
+                if (appVisible) return@setOnImageAvailableListener
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastSavedAt < 1000L || !saving.compareAndSet(false, true)) return@setOnImageAvailableListener
                 lastSavedAt = now
@@ -148,6 +149,7 @@ class ScreenCaptureService : Service() {
     }
 
     companion object {
+        @Volatile var appVisible: Boolean = true
         const val ACTION_START = "com.mehrdad.tetroautoplayer.CAPTURE_START"
         const val ACTION_STOP = "com.mehrdad.tetroautoplayer.CAPTURE_STOP"
         const val ACTION_FRAME_SAVED = "com.mehrdad.tetroautoplayer.FRAME_SAVED"
